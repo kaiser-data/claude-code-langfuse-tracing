@@ -3,6 +3,10 @@
 .claude/settings.local.json
 settings.local.json
 
+# Cursor per-project opt-in config — public key + opt-in flag. Never commit.
+.cursor/langfuse.env
+langfuse.env
+
 # Python
 __pycache__/
 *.py[cod]

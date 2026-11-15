@@ -163,6 +163,28 @@ Full step-by-step (including the manual install without the script) is in
 
 ---
 
+## Also: Cursor agents
+
+The same approach now covers **Cursor** (CLI `cursor-agent` and the IDE) via
+Cursor's `stop` hook. Install it separately:
+
+```bash
+./scripts/install_cursor.sh          # registers a stop hook in ~/.cursor/hooks.json
+cp examples/cursor-langfuse.env.example <your-project>/.cursor/langfuse.env
+```
+
+Traces land as **`Cursor Agent - Turn N`** tagged `cursor`, grouped by conversation.
+Because the `stop` hook fires per turn, each trace also records **which model was
+used** — as filterable `model:<slug>` / `model_id:<id>` tags plus the selected
+thinking/effort params — so you can slice by model in Langfuse and even see where
+a conversation switched models. Cursor's transcript is sparser than Claude Code's,
+so you get full prompt → response → tool-call structure but **no token/cost, no
+tool outputs, and synthetic (not historical) timings** — because Cursor doesn't
+record them. Full details, the opt-in/security model, and the schema comparison
+are in [**docs/cursor.md**](docs/cursor.md).
+
+---
+
 ## The secure setup, in one picture
 
 This is the part most "add a hook" guides skip. The default Langfuse docs put your
@@ -183,6 +205,7 @@ The wrapper script (`hooks/langfuse_hook_wrapper.sh`) only touches the Keychain 
 ## Documentation
 
 - **[docs/how-it-works.md](docs/how-it-works.md)** — the architecture: the Stop hook contract, incremental transcript reading, turn assembly, and how spans are backdated to real timestamps.
+- **[docs/cursor.md](docs/cursor.md)** — the Cursor agent integration: the `stop` hook, Cursor's transcript layout, the opt-in/security model, and exactly what differs from Claude Code (no token/cost, no tool outputs, synthetic timings).
 - **[docs/managing.md](docs/managing.md)** — install/uninstall, multi-project, key rotation, debug logging, log/state files, the SDK-pin gotcha, Linux adaptation, troubleshooting.
 - **[docs/possibilities.md](docs/possibilities.md)** — extensions: scoring/evals on dev sessions, cost dashboards, model comparison, tracing your *other* apps, building datasets, team setups.
 - **[docs/self-hosting.md](docs/self-hosting.md)** — prepared migration off Langfuse Cloud: Pi vs VPS sizing, the Docker stack, Tailscale access, and the three-value cutover.
