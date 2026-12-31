@@ -1,221 +1,141 @@
 <div align="center">
 
-# 🔭 Claude Code → Langfuse Tracing
+# 🔭 claude-code-langfuse-tracing
 
-### See *everything* your AI pair-programmer did — without touching a line of code.
+### Load your old Claude Code sessions into Langfuse.
 
-Every prompt, every response, every tool call, every token, every timestamp —
-replayed into [**Langfuse**](https://langfuse.com) as a clean, nested,
-session-grouped timeline.
-
-<br>
+**You set up tracing today, so Langfuse starts empty. Your last 30 days are still on your disk.**
+**This script turns those session logs into traces, with prompts, tool calls, subagents and tokens at their real times.**
 
 ![Platform](https://img.shields.io/badge/platform-macOS-000000?logo=apple&logoColor=white)
-![Python](https://img.shields.io/badge/python-3.9%2B-3776AB?logo=python&logoColor=white)
+![Python](https://img.shields.io/badge/python-3.10%2B-3776AB?logo=python&logoColor=white)
 ![Langfuse](https://img.shields.io/badge/Langfuse-SDK%204.x-1e1e2e)
-![Hook](https://img.shields.io/badge/integration-Stop%20hook-7c3aed)
+![Tests](https://img.shields.io/badge/tests-18%20passing-22c55e)
 ![License](https://img.shields.io/badge/license-MIT-22c55e)
-![Code intrusion](https://img.shields.io/badge/code%20intrusion-zero-22c55e)
 
 </div>
 
----
+> **Tracing new sessions?** Use [Langfuse's own plugin](https://github.com/langfuse/claude-observability-plugin).
+> It does that job better than the hook in this repo. This repo is for the sessions you had before.
 
-> **Attribution up front:** the hook itself — the idea *and* the code in
-> [`hooks/langfuse_hook.py`](hooks/langfuse_hook.py) — is **from the Langfuse team**,
-> published in their official Claude Code integration guide
-> ([langfuse-docs](https://github.com/langfuse/langfuse-docs/blob/main/content/integrations/other/claude-code.mdx)).
-> It's vendored here **unmodified** (MIT). All credit for the approach goes to Langfuse.
->
-> **What *this* repo adds** is only the packaging around it: a macOS-Keychain wrapper so
-> the secret never hits disk, an installer that merges into `~/.claude/settings.json`
-> without clobbering it, per-project opt-in via `settings.local.json`, and the docs.
-> Not affiliated with or endorsed by Langfuse or Anthropic.
-
----
-
-## 💡 The idea behind it (Langfuse's, not mine)
-
-Coding agents have become a black box. You fire off a task, watch a wall of output
-scroll by, and at the end you have *a result* — but no durable record of **how** the
-agent got there: which tools it reached for, how many tokens each turn burned, where it
-looped, how Opus compares to Sonnet on the same job. That history scrolls off your
-terminal and is gone.
-
-But it isn't actually gone. **Claude Code already writes a complete, structured JSONL
-transcript of every session to disk.** The data exists — it's just trapped in files
-nobody reads.
-
-**Langfuse's bet** (their docs, their hook): *don't instrument the agent, instrument
-the trail it leaves behind.* A single **`Stop` hook** fires after each response, reads
-the new lines of that transcript, reconstructs them into turns, and replays them into
-Langfuse as proper traces — generations with nested tool spans, backdated to the moment
-they really happened. The result is the exact observability you'd get from wrapping
-every LLM call in an SDK… **with zero SDK, zero proxy, and zero risk to your request
-path.**
-
-This repo just makes that hook safe and easy to run across multiple projects without
-leaving the secret in a plaintext config file.
-
-## 🦾 Why this is a strong addon
-
-| | |
-|---|---|
-| 🧊 **Zero code intrusion** | It reads transcripts *after the fact*. No wrapper around your model calls, no proxy, no middleware — nothing that can break or slow down a real coding session. |
-| 🛡️ **Truly fail-open** | Every error path exits `0`. The flush runs on a daemon thread capped at 5 s. A slow, broken, or unreachable Langfuse can **never** stall or crash your agent. |
-| 🔐 **Secret stays out of git, files & transcripts** | The Langfuse secret lives in the **macOS Keychain**, pulled at runtime only for projects you opt in. Nothing sensitive in `settings.json`, in the transcript, or in version control. |
-| ⏱️ **Real timelines, not "now"** | Spans are *backdated* to transcript timestamps, so the Langfuse waterfall shows what actually happened when — tools nested correctly inside generations inside turns. |
-| 💸 **Token & cost truth** | Anthropic `usage` (input/output/cache read/cache creation) flows through as `usage_details`, so Langfuse computes real cost per turn, per session, per model. |
-| ♻️ **Incremental & cheap** | A byte offset per transcript means each `Stop` emits only *new* turns. Re-runs are near-free and never duplicate. |
-| 🎯 **Opt-in per project** | Off everywhere by default. One gitignored file turns it on for exactly the repos you choose; every other project is a true no-op (not even a Keychain touch). |
-
-> **TL;DR** — The cheapest observability you'll ever add: it's already-written data,
-> a single hook, and a secret that never leaves your Keychain.
-
----
-
-Claude Code writes a complete JSONL transcript of every session to disk. This project
-ships a **`Stop` hook** that reads those transcripts and replays them into Langfuse as
-structured traces. You get a per-turn timeline (generations → nested tool calls) grouped
-by session, with token usage and real timestamps — the same view you'd get from
-instrumenting an SDK, except nothing in your runtime path changes.
-
-It also ships a **secure, multi-project setup** that keeps your Langfuse secret in the
-macOS Keychain instead of a plaintext config file, and scopes tracing to exactly the
-projects you opt in.
-
-```
-┌────────────────┐   writes    ┌──────────────────────┐
-│  Claude Code   │ ──────────▶ │  ~/.claude/.../*.jsonl │   (session transcript)
-│   session      │             └──────────┬───────────┘
-└──────┬─────────┘                        │ reads new bytes
-       │ fires Stop hook                  ▼
-       │ (after each response)   ┌──────────────────────┐
-       └───────────────────────▶ │  langfuse_hook.py     │
-                                 │  parse → turns →      │
-                                 │  backdated spans      │
-                                 └──────────┬───────────┘
-                                            │ batched, async, 5s cap
-                                            ▼
-                                 ┌──────────────────────┐
-                                 │      Langfuse         │  traces / generations / tools
-                                 └──────────────────────┘
-```
-
----
-
-## Why bother? (advantages)
-
-| Advantage | What it buys you |
-|---|---|
-| **Zero code intrusion** | It reads transcripts *after the fact*. No SDK wrapper around your model calls, no proxy, no risk of breaking the request path. |
-| **Full fidelity** | Each turn becomes a trace: user prompt → one generation per assistant message → nested tool-call spans, each with input/output and **real timestamps** (backdated, not "now"). |
-| **Token & cost visibility** | Anthropic `usage` (input/output/cache read/cache creation) is forwarded as `usage_details`, so Langfuse can compute cost per turn / per session / per model. |
-| **Session grouping** | All turns of a Claude Code session share one `session_id`, so the Langfuse *Sessions* view reconstructs the whole conversation. |
-| **Fail-open & non-blocking** | Any error exits 0. Flush is capped at 5 s on a daemon thread. A slow or down Langfuse can never stall or break your coding session. |
-| **Incremental & cheap** | The hook tracks a byte offset per transcript and only emits *new* turns each time — re-runs are near-free and don't duplicate. |
-| **Local-first option** | Point it at self-hosted Langfuse (Docker) instead of cloud; your transcripts never leave your network. |
-| **Secret stays out of files & git** | This repo's wrapper pulls the secret from the **Keychain** at runtime. Nothing sensitive in `settings.json`, in the transcript, or in version control. |
-
-### When this is the right tool
-- You want to **see and review** what your agent did across long sessions.
-- You want **token/cost dashboards** for your Claude Code usage by project or model.
-- You want to **build eval datasets** from real sessions (Langfuse can turn traces into datasets).
-- You're comparing models (e.g. Opus vs Sonnet) on token economy for the same work.
-
-### When it isn't
-- You need **real-time** tracing *during* a turn — this emits on `Stop`, i.e. after each response, not mid-stream.
-- You want to trace a **non-Claude-Code app** (Chainlit, a FastAPI service…) — for those, instrument the SDK directly (see [`docs/possibilities.md`](docs/possibilities.md)); this hook only reads Claude Code transcripts.
-
----
-
-## Quickstart
-
-**Prerequisites:** macOS (for the Keychain wrapper — Linux notes in [`docs/managing.md`](docs/managing.md)), Python 3.9+, a Langfuse project (cloud free tier or self-hosted).
+## Try it
 
 ```bash
-# 1. Clone
 git clone https://github.com/kaiser-data/claude-code-langfuse-tracing.git
 cd claude-code-langfuse-tracing
+python3 -m venv .venv && .venv/bin/pip install "langfuse>=4.7,<5"   # Python 3.10 or newer
 
-# 2. Run the installer — creates an isolated venv, copies the hook + wrapper,
-#    and registers the Stop hook in ~/.claude/settings.json (merges, doesn't clobber).
-./scripts/install.sh
-
-# 3. Store your Langfuse secret in the Keychain (prompts on a hidden line —
-#    never echoed, never in shell history, never in this repo).
+# Secret key into the macOS Keychain (asks on a hidden line)
 security add-generic-password -U -a "$USER" -s LANGFUSE_SECRET_KEY -T /usr/bin/security -w
 
-# 4. Opt a project in: drop examples/settings.local.json.example into that
-#    project's .claude/settings.local.json and fill in your PUBLIC key +
-#    LANGFUSE_BASE_URL (https://cloud.langfuse.com EU, https://us.cloud.langfuse.com US).
+export LANGFUSE_PUBLIC_KEY=pk-lf-...
+export LANGFUSE_BASE_URL=https://cloud.langfuse.com   # US: https://us.cloud.langfuse.com
+
+./scripts/backfill_cron.sh --dry-run --project my-app   # counts, sends nothing
+./scripts/backfill_cron.sh --project my-app             # sends up to 1,000 events
 ```
 
-Then run any Claude Code session in that project, let it idle a moment, and check:
+Run the last line again until it reports nothing new. Progress is saved, so you can stop at any time.
 
-```bash
-cat ~/.claude/state/langfuse_hook.log     # expect:  Processed N turns in ...
+> **Before you send anything:** the traces contain your prompts, the commands Claude ran and the files it read.
+> Nothing is redacted. Without `--project`, **all** projects on this machine are loaded.
+
+## What you get
+
+One trace per prompt, grouped by session. Subagents get their own trace, named after the turn that started them:
+
 ```
-…and your Langfuse project's **Tracing** tab for traces named **`Claude Code - Turn N`** tagged `claude-code`.
-
-Full step-by-step (including the manual install without the script) is in
-[`docs/managing.md`](docs/managing.md).
-
----
-
-## Also: Cursor agents
-
-The same approach now covers **Cursor** (CLI `cursor-agent` and the IDE) via
-Cursor's `stop` hook. Install it separately:
-
-```bash
-./scripts/install_cursor.sh          # registers a stop hook in ~/.cursor/hooks.json
-cp examples/cursor-langfuse.env.example <your-project>/.cursor/langfuse.env
+Claude Code - Turn 1
+  Claude Generation 1            model, tokens, text and tool calls
+    Tool: Agent                  input, output, real start and end
+  Claude Generation 2
+Claude Code - Turn 1 / general-purpose outer-agent
+  Claude Generation 1
+    Tool: Agent
+  Claude Generation 2
 ```
 
-Traces land as **`Cursor Agent - Turn N`** tagged `cursor`, grouped by conversation.
-Because the `stop` hook fires per turn, each trace also records **which model was
-used** — as filterable `model:<slug>` / `model_id:<id>` tags plus the selected
-thinking/effort params — so you can slice by model in Langfuse and even see where
-a conversation switched models. Cursor's transcript is sparser than Claude Code's,
-so you get full prompt → response → tool-call structure but **no token/cost, no
-tool outputs, and synthetic (not historical) timings** — because Cursor doesn't
-record them. Full details, the opt-in/security model, and the schema comparison
-are in [**docs/cursor.md**](docs/cursor.md).
+Langfuse calculates the cost from the model and the tokens.
 
----
+## Be quick: Claude Code deletes old logs
 
-## The secure setup, in one picture
+Claude Code keeps session logs for [30 days by default](https://code.claude.com/docs/en/data-usage.md). What is gone
+can't be loaded. To keep more, raise `cleanupPeriodDays` in `~/.claude/settings.json`.
 
-This is the part most "add a hook" guides skip. The default Langfuse docs put your
-**secret key in plaintext** in `.claude/settings.json`. This repo splits config by
-sensitivity:
+## Which tool do you need?
 
-| Lives in | What | Committed to git? |
+| | This repo | [Langfuse plugin](https://github.com/langfuse/claude-observability-plugin) | [Langfuse AI Gateway](https://langfuse.com/docs/gateway/overview) |
+|---|---|---|---|
+| **Take it for** | sessions you already had | every new session | central control for a team |
+| Past sessions | **yes** | no import | no, only new calls |
+| New sessions | older hook, see below | **yes** | **yes** |
+| Works with a Claude subscription | yes | yes | no, you log out and pay per use through your own provider account |
+| Sits between you and Claude | no | no | yes |
+| Budgets, guardrails, model rules | no | no | **yes** |
+
+Read on 31 December 2026 (plugin v1.2.2). The plugin and this script work side by side: a session that Langfuse
+already has is skipped.
+
+## How it avoids lost and double turns
+
+1. **Asks first.** Before the first turn of a session, it asks Langfuse whether the session is already there. If Langfuse
+   can't be reached, it stops and marks nothing as sent.
+2. **Sends in small batches**, oldest sessions first, at most 1,000 events per run. Observations count as
+   [billable units](https://langfuse.com/docs/administration/billable-units) in Langfuse.
+3. **Checks on the next run.** Turns that never arrived are sent again. Turns sent less than ten minutes ago are left
+   alone, because Langfuse may not show them yet.
+4. **Leaves active work alone.** Logs changed in the last two hours are skipped.
+
+Progress is stored in `~/.claude/state/langfuse_backfill_state.json`.
+
+## Options
+
+| Option | Does |
+|---|---|
+| `--dry-run` | counts turns and events, sends nothing |
+| `--project TEXT` | only projects whose folder name in `~/.claude/projects` contains `TEXT` |
+| `--since`, `--until YYYY-MM-DD` | only logs last changed in this period |
+| `--max-events N` | events per run, default 1,000 |
+| `CC_LANGFUSE_MAX_CHARS` | cuts longer texts, default 20,000 characters |
+
+## Limits
+
+- Not loaded: thinking blocks, images, and prompts that never got a reply.
+- Subagents are read from `<session>/subagents/`. Logs with another layout are not searched for them.
+- A session that Langfuse already has in part is skipped as a whole.
+- Sessions already loaded with the first version of this script are not sent again, so parallel tool calls and
+  subagents stay missing there.
+- Trace names differ from the plugin's.
+- Tested on macOS. Elsewhere, set `LANGFUSE_SECRET_KEY` in the environment instead of the Keychain; not tested.
+
+## Also in this repo: the older live hooks
+
+They still work, but Langfuse's plugins do more. Take these only if you want a small script you can read in full.
+
+| Hook | What it misses | Better choice |
 |---|---|---|
-| **macOS Keychain** | `LANGFUSE_SECRET_KEY` (the secret) | never |
-| `<project>/.claude/settings.local.json` | `LANGFUSE_PUBLIC_KEY` (public), `LANGFUSE_BASE_URL`, `TRACE_TO_LANGFUSE=true` | gitignored |
-| `~/.claude/settings.json` | the hook registration only | n/a (personal global) |
+| Claude Code, `scripts/install.sh` | all but one of parallel tool calls, subagents | [claude-observability-plugin](https://github.com/langfuse/claude-observability-plugin) |
+| Cursor, `scripts/install_cursor.sh` | tokens, cost, tool outputs, real times | [cursor-observability-plugin](https://github.com/langfuse/cursor-observability-plugin) |
 
-The wrapper script (`hooks/langfuse_hook_wrapper.sh`) only touches the Keychain when
-`TRACE_TO_LANGFUSE=true`, so every project you *didn't* opt in stays a silent no-op.
+Claude Code waits for its hook after every reply: under a second normally, 4 to 6 seconds when Langfuse is down, and
+longer with a large backlog. Don't run a hook and a plugin together, or every turn is traced twice.
 
----
+Details: [how the hook works](docs/how-it-works.md) · [install, keys, uninstall](docs/managing.md) ·
+[Cursor](docs/cursor.md) · [ideas for the data](docs/possibilities.md) · [self-hosting Langfuse](docs/self-hosting.md)
 
-## Documentation
+## Tests
 
-- **[docs/how-it-works.md](docs/how-it-works.md)** — the architecture: the Stop hook contract, incremental transcript reading, turn assembly, and how spans are backdated to real timestamps.
-- **[docs/cursor.md](docs/cursor.md)** — the Cursor agent integration: the `stop` hook, Cursor's transcript layout, the opt-in/security model, and exactly what differs from Claude Code (no token/cost, no tool outputs, synthetic timings).
-- **[docs/managing.md](docs/managing.md)** — install/uninstall, multi-project, key rotation, debug logging, log/state files, the SDK-pin gotcha, Linux adaptation, troubleshooting.
-- **[docs/possibilities.md](docs/possibilities.md)** — extensions: scoring/evals on dev sessions, cost dashboards, model comparison, tracing your *other* apps, building datasets, team setups.
-- **[docs/self-hosting.md](docs/self-hosting.md)** — prepared migration off Langfuse Cloud: Pi vs VPS sizing, the Docker stack, Tailscale access, and the three-value cutover.
+```bash
+.venv/bin/python -m unittest discover tests   # 18 tests
+```
 
----
+They run the real script in a throwaway home folder against a dummy Langfuse on localhost.
 
-## Credits & licensing
+## Credits
 
-- **`hooks/langfuse_hook.py`** is the official hook from
-  [`langfuse/langfuse-docs`](https://github.com/langfuse/langfuse-docs/blob/main/content/integrations/other/claude-code.mdx)
-  (MIT). It's vendored here **unmodified** so you can diff it against upstream. All credit to the Langfuse team. See [`NOTICE`](NOTICE).
-- **`hooks/langfuse_hook_wrapper.sh`**, the `scripts/`, `docs/` and examples are original to this repo, MIT-licensed (see [`LICENSE`](LICENSE)).
-- This is a community convenience wrapper. Not affiliated with or endorsed by Anthropic or Langfuse.
+`hooks/langfuse_hook.py` is Langfuse's own hook (MIT), copied **unmodified** from their
+[Claude Code guide](https://langfuse.com/integrations/developer-tools/claude-code). It does the parsing and sending; the
+idea of reading the logs instead of wrapping the model calls is theirs. The backfill, the wrappers, the Cursor hook and
+the docs come from this repo, also MIT. See [`NOTICE`](NOTICE).
+
+Not affiliated with Langfuse or Anthropic.

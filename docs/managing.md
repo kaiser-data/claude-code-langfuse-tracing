@@ -2,6 +2,10 @@
 
 Install, uninstall, opt projects in/out, rotate keys, debug, and adapt to Linux.
 
+> This page is about the older live hook. For new sessions,
+> [Langfuse's own plugin](https://github.com/langfuse/claude-observability-plugin) does more. For old sessions, see the
+> backfill in the [README](../README.md).
+
 ---
 
 ## Install

@@ -17,7 +17,7 @@ Each turn is a trace (`Claude Code - Turn N`, tagged `claude-code`, grouped by
 - **Token & cost dashboards** — `usage_details` (input / output / cache read / cache
   creation) lets Langfuse compute cost per turn, per session, per model. Filter the
   `claude-code` tag and group by `session_id` or `model`.
-- **Tool-use analytics** — every tool call is its own span (`Tool: <name>`), so you
+- **Tool-use analytics** — each recorded tool call is its own span (`Tool: <name>`), so you
   can see which tools dominate, how long they take, and their inputs/outputs.
 
 ---

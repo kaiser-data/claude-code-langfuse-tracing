@@ -4,6 +4,9 @@ This explains the architecture of the Claude Code → Langfuse tracing hook: the
 `Stop`-hook contract, how transcripts are read incrementally, how turns are
 assembled, and how spans are backdated to real timestamps.
 
+> For new sessions, [Langfuse's own plugin](https://github.com/langfuse/claude-observability-plugin) does more than this
+> hook. The backfill of old sessions is described in the [README](../README.md).
+
 All file references are to `hooks/langfuse_hook.py` (the vendored upstream hook)
 and `hooks/langfuse_hook_wrapper.sh` (this repo's Keychain wrapper).
 
@@ -90,8 +93,11 @@ one user message (not a tool result)
 
 Key details:
 - A new non-tool-result **user** message flushes the previous turn and starts a new one.
-- Assistant messages are **deduped by `message.id`**, latest row wins (L457) — Claude
-  Code rewrites a streaming assistant row multiple times.
+- Assistant messages are **deduped by `message.id`**, latest row wins (L460). Claude Code
+  writes one row per content block, all with the same id, so **only the last block of a
+  reply survives**: of several parallel tool calls the hook sends one. The backfill
+  collects the blocks first (`merge_split_replies` in `scripts/backfill.py`).
+- **Prompts without a reply** are dropped (L424), and **subagent transcripts** are not read.
 - **Tool results are matched to tool calls by `tool_use_id`** (L438), latest wins.
 - Assistant rows seen before any user message are ignored (L453).
 
@@ -133,18 +139,20 @@ nests tools inside generations inside the turn correctly (generations are ended
 
 ---
 
-## Fail-open & non-blocking, everywhere
+## Fail-open, but not instant
 
 - The langfuse import itself is wrapped — if it's not installed, the script
   `sys.exit(0)` immediately (L21).
 - Every error path in `main()` returns 0 (L757–763).
 - The final flush+shutdown runs on a **daemon thread joined with a 5 s cap**
-  (L765–778), so a slow or unreachable Langfuse can never stall your coding session.
+  (L765–778). The Langfuse SDK still cleans up when the process exits, so the real wait
+  can be longer.
 - Field text is truncated at `CC_LANGFUSE_MAX_CHARS` (default 20000) with a sha256
   recorded for the original (L270), bounding payload size.
 
-The design guarantee: tracing can fail in any way and your Claude Code session is
-unaffected.
+Tracing can fail in any way without breaking your session, but Claude Code does wait for
+the hook. Measured on 31 December 2026 against a dummy server: 0.3 to 0.7 s normally, 4 to
+6 s with an unreachable Langfuse, 14 to 21 s when 200 turns were waiting as well.
 
 ---
 

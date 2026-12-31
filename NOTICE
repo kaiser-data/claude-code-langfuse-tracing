@@ -10,7 +10,8 @@ This file is the official Claude Code -> Langfuse hook authored by the Langfuse
 team and vendored here UNMODIFIED so it can be diffed against upstream.
 
   Source:  https://github.com/langfuse/langfuse-docs
-  Path:    content/integrations/other/claude-code.mdx
+  Path:    content/integrations/developer-tools/claude-code.mdx
+           (until June 2026: content/integrations/other/claude-code.mdx)
   License: MIT
   Copyright (c) Langfuse / Finto Technologies GmbH
 
@@ -21,5 +22,6 @@ not affiliated with or endorsed by Langfuse or Anthropic.
 --------------------------------------------------------------------------------
 Everything else
 --------------------------------------------------------------------------------
-hooks/langfuse_hook_wrapper.sh, scripts/, docs/, examples/, README.md and this
-NOTICE are original to this repository and are MIT-licensed. See LICENSE.
+hooks/langfuse_hook_wrapper.sh, hooks/cursor_langfuse_hook.py,
+hooks/cursor_langfuse_hook_wrapper.sh, scripts/, tests/, docs/, examples/,
+README.md and this NOTICE are original to this repository and are MIT-licensed. See LICENSE.

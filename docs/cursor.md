@@ -1,5 +1,8 @@
 # Cursor Agent → Langfuse tracing
 
+> Langfuse now has [its own Cursor plugin](https://github.com/langfuse/cursor-observability-plugin), which also records
+> tokens, cost and tool outputs. Use this hook only if you want a small script you can read in full.
+
 The same "instrument the trail, not the agent" approach as the Claude Code hook,
 adapted to **Cursor**. A `stop` hook fires at the end of every Cursor agent turn,
 reads the new lines of Cursor's conversation transcript, and replays them into
