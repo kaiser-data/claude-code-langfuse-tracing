@@ -3,19 +3,20 @@
 #
 # Mirrors hooks/langfuse_hook_wrapper.sh: pulls the secret from the macOS
 # Keychain, reads the public key from ~/.claude/settings.json if not already
-# in the environment, then runs backfill.py in the hook's isolated venv.
+# in the environment, then runs backfill.py in the repo's .venv, or in the live
+# hook's venv if there is none.
 #
 # Manual usage (one budget-limited batch, ~1,000 events, safe to re-run):
 #   ./scripts/backfill_cron.sh
 #
 # Optional crontab example if you ever want it scheduled (09:30 daily):
-#   30 9 * * * /Users/marty/claude-projects/martys-claude-tools/claude-code-langfuse-tracing/scripts/backfill_cron.sh >> ~/.claude/state/langfuse_backfill.log 2>&1
+#   30 9 * * * /path/to/claude-code-langfuse-tracing/scripts/backfill_cron.sh >> ~/.claude/state/langfuse_backfill.log 2>&1
 
 set -u
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-HOOK_DIR="$HOME/.claude/hooks"
-VENV_PY="$HOOK_DIR/.venv/bin/python"
+VENV_PY="$SCRIPT_DIR/../.venv/bin/python"
+[ -x "$VENV_PY" ] || VENV_PY="$HOME/.claude/hooks/.venv/bin/python"
 BACKFILL="$SCRIPT_DIR/backfill.py"
 
 if [ -z "${LANGFUSE_SECRET_KEY:-}" ]; then
